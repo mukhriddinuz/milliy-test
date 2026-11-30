@@ -1,4 +1,4 @@
-"""Muhim hodisalarni Telegram log guruhiga yuborish (TELEGRAM_LOG_GROUP_ID)."""
+"""Muhim hodisalarni shaxsiy Telegram chatga yuborish (TELEGRAM_LOG_CHAT_ID)."""
 import logging
 import threading
 from html import escape
@@ -6,8 +6,6 @@ from html import escape
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
-
-GENERAL_TOPIC_ID = 1  # forum guruhidagi "General" mavzusi
 
 
 def get_client_ip(request):
@@ -39,15 +37,10 @@ def get_device_info(request):
 
 
 def log_to_telegram(topic: str, text: str, request=None, user=None):
-    """Log guruhiga xabar. Hech qachon xato ko'tarmaydi (asosiy ish to'xtab qolmasligi uchun)."""
-    group_id = getattr(settings, "TELEGRAM_LOG_GROUP_ID", None)
-    topic_id = getattr(settings, "TELEGRAM_LOG_TOPICS", {}).get(topic)
-    if not group_id or not topic_id:
+    """Log chatiga xabar. Hech qachon xato ko'tarmaydi (asosiy ish to'xtab qolmasligi uchun)."""
+    chat_id = getattr(settings, "TELEGRAM_LOG_CHAT_ID", None)
+    if not chat_id:
         return
-    if topic_id == GENERAL_TOPIC_ID:
-        # "General" mavzusiga message_thread_id=1 yuborib bo'lmaydi ("message thread not found"):
-        # u mavzusiz yuboriladi.
-        topic_id = None
 
     extra = []
     if user is not None:
@@ -72,20 +65,13 @@ def log_to_telegram(topic: str, text: str, request=None, user=None):
     full_text = text + ("\n" + "\n".join(extra) if extra else "")
     # Telegram so'rovi foydalanuvchi javobini kutdirmasligi uchun alohida oqimda yuboriladi.
     # (Oddiy daemon oqim: Celery/Redis kerak emas.)
-    threading.Thread(target=_send, args=(topic, group_id, topic_id, full_text[:4096]), daemon=True).start()
+    threading.Thread(target=_send, args=(topic, chat_id, full_text[:4096]), daemon=True).start()
 
 
-def _send(topic, group_id, topic_id, text):
+def _send(topic, chat_id, text):
     try:
         from .bot import bot
 
-        try:
-            bot.send_message(chat_id=group_id, message_thread_id=topic_id, text=text, parse_mode="HTML")
-        except Exception as e:
-            if topic_id is None or "thread not found" not in str(e):
-                raise
-            # Mavzu o'chirilgan yoki ID noto'g'ri — xabar yo'qolmasin, mavzusiz yuboramiz.
-            logger.warning(f"Log mavzusi topilmadi (topic: {topic}, id: {topic_id}); mavzusiz yuboriladi")
-            bot.send_message(chat_id=group_id, text=text, parse_mode="HTML")
+        bot.send_message(chat_id=chat_id, text=text, parse_mode="HTML")
     except Exception as e:
-        logger.warning(f"Telegram log guruhiga yuborilmadi (topic: {topic}): {e}")
+        logger.warning(f"Telegram logi yuborilmadi (topic: {topic}): {e}")

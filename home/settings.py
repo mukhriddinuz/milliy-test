@@ -233,9 +233,15 @@ TELEGRAM_ADMIN_ID = int(os.environ.get("TELEGRAM_ADMIN_ID", "5021533207"))
 # Webhook'ni setWebhook(secret_token=...) bilan o'rnatsangiz, shu qiymatni bering — soxta so'rovlar rad etiladi
 TELEGRAM_WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET") or None
 
-# Muhim hodisalar (natijalar, xatolar) yuboriladigan log guruhi va uning mavzulari (topic id)
-TELEGRAM_LOG_GROUP_ID = int(os.environ.get("TELEGRAM_LOG_GROUP_ID", "-1003772682128") or 0) or None
-TELEGRAM_LOG_TOPICS = {"users": 1, "tests": 1, "results": 1, "errors": 1, "logs": 1}
+# Muhim hodisalar (yangi foydalanuvchi, natijalar) shu shaxsiy chatga yuboriladi (standart: admin)
+TELEGRAM_LOG_CHAT_ID = int(os.environ.get("TELEGRAM_LOG_CHAT_ID") or TELEGRAM_ADMIN_ID) or None
+
+# Server IPv6 orqali api.telegram.org ga ulanganda 15-30 soniya osilib qoladi: faqat IPv4.
+# Bu yerda turgani uchun manage.py buyruqlari (cron: send_reklama, cleanup) ham himoyalangan.
+import socket  # noqa: E402
+import urllib3.util.connection as _urllib3_connection  # noqa: E402
+
+_urllib3_connection.allowed_gai_family = lambda: socket.AF_INET
 
 # Bot tugmalari ochadigan WebApp manzili (Django sahifalari joylashgan domen)
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://milliysertifikat.nsdcorporation.uz").rstrip("/")
