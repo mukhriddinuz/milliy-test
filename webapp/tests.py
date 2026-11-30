@@ -792,3 +792,36 @@ class CleanupTests(TestCase):
         self.assertEqual(done.sending_users.count(), 0)
         self.assertEqual(active.sending_users.count(), 1)  # yuborilayotganga tegmaydi
         self.assertTrue(TelegramUser.objects.filter(pk=u.pk).exists())
+
+
+@override_settings(TELEGRAM_LOG_GROUP_ID=-100123, TELEGRAM_LOG_TOPICS={"results": 1, "tests": 55})
+class LogToTelegramTests(TestCase):
+    """Log guruhiga yuborish: "message thread not found" xatosi va so'rovni kutdirmaslik."""
+
+    def run_send(self, topic, bot):
+        from main import logger_send
+
+        with mock.patch("main.bot.bot", bot), mock.patch.object(logger_send.threading, "Thread") as thread:
+            logger_send.log_to_telegram(topic, "matn")
+            self.assertTrue(thread.call_args.kwargs["daemon"])  # alohida oqimda
+            thread.return_value.start.assert_called_once()
+            logger_send._send(*thread.call_args.kwargs["args"])
+
+    def test_general_topic_sent_without_thread_id(self):
+        bot = mock.Mock()
+        self.run_send("results", bot)
+        bot.send_message.assert_called_once_with(chat_id=-100123, message_thread_id=None, text="matn", parse_mode="HTML")
+
+    def test_missing_thread_falls_back_to_no_thread(self):
+        bot = mock.Mock()
+        bot.send_message.side_effect = [Exception("Bad Request: message thread not found"), None]
+        self.run_send("tests", bot)
+        self.assertEqual(bot.send_message.call_count, 2)
+        self.assertEqual(bot.send_message.call_args_list[0].kwargs["message_thread_id"], 55)
+        self.assertNotIn("message_thread_id", bot.send_message.call_args_list[1].kwargs)
+
+    def test_other_errors_do_not_raise(self):
+        bot = mock.Mock()
+        bot.send_message.side_effect = Exception("timeout")
+        self.run_send("tests", bot)
+        self.assertEqual(bot.send_message.call_count, 1)
